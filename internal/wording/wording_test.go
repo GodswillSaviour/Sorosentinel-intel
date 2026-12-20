@@ -54,6 +54,38 @@ func TestEmbeddedDraftTemplateFailsClosed(t *testing.T) {
 	}
 }
 
+// Unknown, mistyped or empty template IDs must fail closed with the typed
+// ErrUnknownTemplate error: never an empty statement and never a panic.
+func TestRendererUnknownTemplateID(t *testing.T) {
+	reg, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rnd, err := NewRenderer(reg, testConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{
+		"",
+		"no.such.template",
+		"asset.lookalike",       // real ID missing the version suffix
+		"asset.lookalike.v2",    // real template, wrong version
+		"Asset.Lookalike.V1",    // real template, wrong case
+		"asset.lookalike.v1 ",   // real template, trailing space
+		"../asset.lookalike.v1", // traversal-looking input
+	} {
+		stmt, err := rnd.Render(Request{TemplateID: id})
+		var we *Error
+		if !errors.As(err, &we) || we.Code != ErrUnknownTemplate {
+			t.Errorf("%q: want ErrUnknownTemplate, got %v", id, err)
+			continue
+		}
+		if stmt.Text != "" || stmt.Attribution != "" {
+			t.Errorf("%q: prose returned on failure", id)
+		}
+	}
+}
+
 func TestBlocklistMatching(t *testing.T) {
 	reg, err := LoadEmbedded()
 	if err != nil {
