@@ -51,6 +51,37 @@ func TestDecodeExtractsAssetsAndHomeDomains(t *testing.T) {
 	}
 }
 
+// SetOptions ops appear in the meta as State+Updated pairs on the account
+// entry. When one account's home_domain is touched by several ops in the same
+// ledger, only the final value is reported, and an Updated entry with no
+// prior State is reported rather than assumed unchanged.
+func TestDecodeHomeDomainSetOptionsSequence(t *testing.T) {
+	l := xdrtest.Ledger{Seq: 101, Prev: xdrtest.Hash(100), Ops: []xdr.LedgerEntryChanges{
+		// Account created already carrying a home_domain.
+		{xdrtest.Created(xdrtest.Account(3, "first.example"))},
+		// SetOptions update.
+		{xdrtest.State(xdrtest.Account(3, "first.example")), xdrtest.Updated(xdrtest.Account(3, "second.example"))},
+		// SetOptions clear with "".
+		{xdrtest.State(xdrtest.Account(3, "second.example")), xdrtest.Updated(xdrtest.Account(3, ""))},
+		// SetOptions set on an account that had no home_domain.
+		{xdrtest.State(xdrtest.Account(4, "")), xdrtest.Updated(xdrtest.Account(4, "new.example"))},
+		// Updated entry with no prior State in this change list.
+		{xdrtest.Updated(xdrtest.Account(5, "direct.example"))},
+	}}
+	got, err := xdrcompat.Decode(l.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []xdrcompat.HomeDomain{
+		{Account: xdrtest.Address(3), Domain: ""},               // last write wins: cleared
+		{Account: xdrtest.Address(4), Domain: "new.example"},    // set on empty
+		{Account: xdrtest.Address(5), Domain: "direct.example"}, // no prior state
+	}
+	if !reflect.DeepEqual(got.Facts.HomeDomains, want) {
+		t.Errorf("home domains = %+v, want %+v", got.Facts.HomeDomains, want)
+	}
+}
+
 func TestDecodeExtractsApprovals(t *testing.T) {
 	// Ledger 100: a vec-form approve, a map-form approve with extra topics,
 	// a muxed spender, a zero-amount revocation, and two non-allowance
