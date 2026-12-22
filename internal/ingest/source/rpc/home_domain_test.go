@@ -125,12 +125,12 @@ func TestHomeDomainUntrustedControlCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 	raws := []string{
-		"exa\x07mple.com", // ASCII BEL
-		"example.com\x00", // NUL
-		"exa\nmple.com",   // newline
-		"ex ample.com",    // space
-		"example.com‮",    // U+202E bidi override
-		"exámple.com",     // non-ASCII
+		"exa\x07mple.com",   // ASCII BEL
+		"example.com\x00",   // NUL
+		"exa\nmple.com",     // newline
+		"ex ample.com",      // space
+		"example.com\u202e", // U+202E bidi override
+		"exámple.com",       // non-ASCII
 	}
 	for _, raw := range raws {
 		cl := serve(t, Config{}, func(w http.ResponseWriter, req request, _ map[string]any) {
